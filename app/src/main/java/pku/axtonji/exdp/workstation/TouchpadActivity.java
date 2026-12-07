@@ -1708,9 +1708,10 @@ public class TouchpadActivity extends AppCompatActivity {
       return;
     }
 
+    // Also emit native hover events when privileged InputManager is available so desktop hover
+    // tooltips and button highlights stay responsive alongside the visible overlay cursor.
     if (_usesNativeMouseCursor()) {
       _scheduleNativeHoverMove();
-      return;
     }
 
     if (useAccessibilityCursor) {
@@ -2416,19 +2417,6 @@ public class TouchpadActivity extends AppCompatActivity {
   }
 
   private void _showMouseCursor(Display targetDisplay) {
-    // When privileged InputManager injection is active (Shizuku Root / ADB), drive Android's
-    // single native hardware mouse pointer via ACTION_HOVER_MOVE instead of drawing a second
-    // overlay ImageView cursor (which otherwise causes duplicate cursors on Desktop Mode).
-    if (_usesNativeMouseCursor()) {
-      useAccessibilityCursor = false;
-      TouchpadAccessibilityService service = TouchpadAccessibilityService.getInstance();
-      if (service != null) {
-        service.hideCursor();
-      }
-      _scheduleNativeHoverMove();
-      return;
-    }
-
     boolean canSystemOverlay = Settings.canDrawOverlays(this);
     if (Pref.getTouchpadAccessibilityOverlay() || !canSystemOverlay) {
       TouchpadAccessibilityService service = TouchpadAccessibilityService.getInstance();
@@ -2475,12 +2463,6 @@ public class TouchpadActivity extends AppCompatActivity {
     if (isPreviewMode) {
       if (previewCursorDot != null) {
         previewCursorDot.setVisibility(visible ? View.VISIBLE : View.GONE);
-      }
-      return;
-    }
-    if (_usesNativeMouseCursor()) {
-      if (visible) {
-        _scheduleNativeHoverMove();
       }
       return;
     }
