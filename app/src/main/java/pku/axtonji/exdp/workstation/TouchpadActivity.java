@@ -142,6 +142,10 @@ public class TouchpadActivity extends AppCompatActivity {
   private boolean useAccessibilityCursor = false;
   private boolean useAccessibilityTouchOverlay = false;
   private IInputManager inputManager;
+  private final java.util.concurrent.atomic.AtomicBoolean hoverInjectPending =
+      new java.util.concurrent.atomic.AtomicBoolean(false);
+  private volatile float latestHoverX = 0f;
+  private volatile float latestHoverY = 0f;
 
   // Live direct-touch mirror (SurfaceView + dedicated background executor)
   private final ExternalDisplayMirror directMirror = new ExternalDisplayMirror();
@@ -1671,12 +1675,41 @@ public class TouchpadActivity extends AppCompatActivity {
 
   // ---- Input injection primitives ----
 
+  private boolean _usesNativeMouseCursor() {
+    return !isPreviewMode && inputManager != null;
+  }
+
+  private void _scheduleNativeHoverMove() {
+    if (!_usesNativeMouseCursor() || dragActive) return;
+    latestHoverX = Math.max(0f, Math.min(halfWidth * 2f, cursorX + halfWidth));
+    latestHoverY = Math.max(0f, Math.min(halfHeight * 2f, cursorY + halfHeight));
+    if (hoverInjectPending.compareAndSet(false, true)) {
+      ipcExecutor.execute(
+          () -> {
+            hoverInjectPending.set(false);
+            if (inputManager == null || dragActive) return;
+            try {
+              long now = SystemClock.uptimeMillis();
+              _injectMouseEventAt(
+                  latestHoverX, latestHoverY, now, now, MotionEvent.ACTION_HOVER_MOVE, 0, 0);
+            } catch (Throwable e) {
+              Log.e(TAG, "hover move inject failed: " + e.getMessage());
+            }
+          });
+    }
+  }
+
   private void _moveCursorByPixels(float dx, float dy) {
     cursorX = Math.max(-halfWidth, Math.min(halfWidth, cursorX + dx));
     cursorY = Math.max(-halfHeight, Math.min(halfHeight, cursorY + dy));
 
     if (isPreviewMode) {
       _syncPreviewDot();
+      return;
+    }
+
+    if (_usesNativeMouseCursor()) {
+      _scheduleNativeHoverMove();
       return;
     }
 
@@ -2383,6 +2416,19 @@ public class TouchpadActivity extends AppCompatActivity {
   }
 
   private void _showMouseCursor(Display targetDisplay) {
+    // When privileged InputManager injection is active (Shizuku Root / ADB), drive Android's
+    // single native hardware mouse pointer via ACTION_HOVER_MOVE instead of drawing a second
+    // overlay ImageView cursor (which otherwise causes duplicate cursors on Desktop Mode).
+    if (_usesNativeMouseCursor()) {
+      useAccessibilityCursor = false;
+      TouchpadAccessibilityService service = TouchpadAccessibilityService.getInstance();
+      if (service != null) {
+        service.hideCursor();
+      }
+      _scheduleNativeHoverMove();
+      return;
+    }
+
     boolean canSystemOverlay = Settings.canDrawOverlays(this);
     if (Pref.getTouchpadAccessibilityOverlay() || !canSystemOverlay) {
       TouchpadAccessibilityService service = TouchpadAccessibilityService.getInstance();
@@ -2429,6 +2475,12 @@ public class TouchpadActivity extends AppCompatActivity {
     if (isPreviewMode) {
       if (previewCursorDot != null) {
         previewCursorDot.setVisibility(visible ? View.VISIBLE : View.GONE);
+      }
+      return;
+    }
+    if (_usesNativeMouseCursor()) {
+      if (visible) {
+        _scheduleNativeHoverMove();
       }
       return;
     }

@@ -50,7 +50,6 @@ public final class DisplayScaleBottomSheet {
     Chip chip320 = root.findViewById(R.id.dpi_preset_320);
     MaterialButton applyBtn = root.findViewById(R.id.scale_apply_btn);
     MaterialButton resetBtn = root.findViewById(R.id.scale_reset_btn);
-    MaterialSwitch flushStatusBarSwitch = root.findViewById(R.id.flush_statusbar_switch);
     MaterialSwitch immersiveSwitch = root.findViewById(R.id.immersive_fullscreen_switch);
     MaterialButton openCompatBtn = root.findViewById(R.id.open_desktop_compat_btn);
 
@@ -117,29 +116,6 @@ public final class DisplayScaleBottomSheet {
             Toast.makeText(context, R.string.shizuku_required, Toast.LENGTH_SHORT).show();
           }
         });
-
-    // External status-bar flush switch (native fabricated RRO, auto-restores on disconnect)
-    flushStatusBarSwitch.setEnabled(hasShizuku && State.userService != null);
-    flushStatusBarSwitch.setChecked(Pref.getAutoFlushExternalStatusBar());
-    if (State.userService != null) {
-      IExDPPrivilegedService svc = State.userService;
-      IO_EXEC.execute(
-          () -> {
-            try {
-              boolean active = svc.isExternalStatusBarFlushActive();
-              MAIN.post(
-                  () -> {
-                    flushStatusBarSwitch.setOnCheckedChangeListener(null);
-                    flushStatusBarSwitch.setChecked(active);
-                    _bindFlushSwitch(context, flushStatusBarSwitch);
-                  });
-            } catch (Throwable ignored) {
-              MAIN.post(() -> _bindFlushSwitch(context, flushStatusBarSwitch));
-            }
-          });
-    } else {
-      _bindFlushSwitch(context, flushStatusBarSwitch);
-    }
 
     String policy =
         Settings.Global.getString(context.getContentResolver(), "policy_control");

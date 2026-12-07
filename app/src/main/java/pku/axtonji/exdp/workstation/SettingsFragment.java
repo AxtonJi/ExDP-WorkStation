@@ -108,7 +108,6 @@ public class SettingsFragment extends Fragment {
     enableNonResizableCheckbox = view.findViewById(R.id.enable_non_resizable_checkbox);
     disableScreenShareProtectionCheckbox =
         view.findViewById(R.id.disable_screen_share_protection_checkbox);
-    autoFlushStatusBarCheckbox = view.findViewById(R.id.auto_flush_statusbar_checkbox);
     View desktopAppCompatRow = view.findViewById(R.id.desktop_app_compat_row);
     if (desktopAppCompatRow != null) {
       desktopAppCompatRow.setOnClickListener(
