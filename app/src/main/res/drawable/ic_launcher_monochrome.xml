@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome Monitor Frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M34,27h46a5,5 0,0 1,5 5v29a5,5 0,0 1,-5 5H51v-4.5h27.5a2,2 0,0 0,2 -2v-26a2,2 0,0 0,-2 -2h-43a2,2 0,0 0,-2 2V51H29V32a5,5 0,0 1,5 -5z" />
+
+    <!-- Monochrome Monitor Stand -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53.5,66h7v6h8.5a2,2 0,0 1,2 2v1.5H51V72h2.5V66z" />
+
+    <!-- Monochrome Trackpad Controller + Pointer -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M25,53h21a4,4 0,0 1,4 4v20a4,4 0,0 1,-4 4H25a4,4 0,0 1,-4 -4V57a4,4 0,0 1,4 -4zM26,57a1.5,1.5 0,0 0,-1.5 1.5v16a1.5,1.5 0,0 0,1.5 1.5h19a1.5,1.5 0,0 0,1.5 -1.5v-16A1.5,1.5 0,0 0,45 57H26z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34.5,60.5L44.5,64.8L40.0,66.4L38.3,71.0Z" />
+</vector>

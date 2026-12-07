@@ -1,0 +1,159 @@
+package pku.axtonji.exdp.workstation.job;
+
+import android.annotation.SuppressLint;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.DisplayManagerGlobal;
+import android.hardware.display.IDisplayManager;
+import android.hardware.display.IVirtualDisplayCallback;
+import android.hardware.display.VirtualDisplay;
+import android.hardware.display.VirtualDisplayConfig;
+import android.media.projection.IMediaProjection;
+import android.os.Build;
+import android.view.DisplayInfo;
+import android.view.Surface;
+import androidx.annotation.NonNull;
+import pku.axtonji.exdp.workstation.State;
+import pku.axtonji.exdp.workstation.shizuku.WorkstationServiceBridge;
+import pku.axtonji.exdp.workstation.shizuku.ShizukuUtils;
+
+public class CreateVirtualDisplay {
+
+  // internal fields copied from android.hardware.display.DisplayManager
+  private static final int VIRTUAL_DISPLAY_FLAG_PUBLIC =
+      android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC;
+  private static final int VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY =
+      android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY;
+  private static final int VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH = 1 << 6;
+  private static final int VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT = 1 << 7;
+  private static final int VIRTUAL_DISPLAY_FLAG_TRUSTED = 1 << 10;
+  private static final int VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP = 1 << 11;
+  private static final int VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED = 1 << 12;
+  private static final int VIRTUAL_DISPLAY_FLAG_TOUCH_FEEDBACK_DISABLED = 1 << 13;
+  private static final int VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP = 1 << 15;
+
+  public static VirtualDisplay createVirtualDisplay(
+      VirtualDisplayArgs virtualDisplayArgs, Surface surface) {
+    if (ShizukuUtils.hasPermission()) {
+      try {
+        return createByShizuku(virtualDisplayArgs, surface, false);
+      } catch (RuntimeException e) {
+        try {
+          return createByShizuku(virtualDisplayArgs, surface, true);
+        } catch (RuntimeException e2) {
+          if (State.getMediaProjection() != null) {
+            return createByMediaProjection(virtualDisplayArgs, surface);
+          }
+          throw e2;
+        }
+      }
+    } else {
+      return createByMediaProjection(virtualDisplayArgs, surface);
+    }
+  }
+
+  private static VirtualDisplay createByMediaProjection(
+      VirtualDisplayArgs virtualDisplayArgs, Surface surface) {
+    VirtualDisplay virtualDisplay =
+        State.getMediaProjection()
+            .createVirtualDisplay(
+                virtualDisplayArgs.virtualDisplayName,
+                virtualDisplayArgs.width,
+                virtualDisplayArgs.height,
+                virtualDisplayArgs.dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC,
+                surface,
+                null,
+                null);
+    State.setMediaProjection(null);
+    return virtualDisplay;
+  }
+
+  private static @NonNull VirtualDisplay createByShizuku(
+      VirtualDisplayArgs virtualDisplayArgs, Surface surface, boolean ownContentOnly) {
+    int virtualDisplayWidth = virtualDisplayArgs.width;
+    IDisplayManager displayManager = WorkstationServiceBridge.getDisplayManager();
+    int flags = getFlags(virtualDisplayArgs, ownContentOnly);
+    VirtualDisplayConfig config =
+        buildVirtualDisplayConfig(virtualDisplayArgs, surface, flags, virtualDisplayWidth);
+    IVirtualDisplayCallback callback = new VirtualDisplayCallback();
+    // projection-backed displays are mirror-only on android 17, can't host tasks
+    IMediaProjection projection = null;
+    int displayId = -1;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      displayId =
+          displayManager.createVirtualDisplay(config, callback, projection, "com.android.shell");
+    } else {
+      displayId =
+          displayManager.createVirtualDisplay(
+              callback,
+              projection,
+              "com.android.shell",
+              virtualDisplayArgs.virtualDisplayName,
+              virtualDisplayWidth,
+              virtualDisplayArgs.height,
+              virtualDisplayArgs.dpi,
+              surface,
+              flags,
+              virtualDisplayArgs.virtualDisplayName);
+    }
+    DisplayInfo displayInfo = WorkstationServiceBridge.getDisplayManager().getDisplayInfo(displayId);
+    State.log(
+        "virtual display created, displayId: " + displayId + ", uniqueId: " + displayInfo.uniqueId);
+    VirtualDisplay virtualDisplay =
+        DisplayManagerGlobal.getInstance().createVirtualDisplayWrapper(config, callback, displayId);
+    if (virtualDisplay == null) {
+      throw new RuntimeException("failed to create virtual display wrapper");
+    }
+    State.setMediaProjection(null);
+    return virtualDisplay;
+  }
+
+  private static int getFlags(VirtualDisplayArgs virtualDisplayArgs, boolean ownContentOnly) {
+    int flags = VIRTUAL_DISPLAY_FLAG_PUBLIC | VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH;
+    if (ownContentOnly) {
+      flags |= VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY;
+    }
+    if (virtualDisplayArgs.rotatesWithContent) {
+      flags |= VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT;
+    }
+    if (Build.VERSION.SDK_INT >= AndroidVersions.API_33_ANDROID_13) {
+      flags |=
+          VIRTUAL_DISPLAY_FLAG_TRUSTED
+              | VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP
+              | VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED
+              | VIRTUAL_DISPLAY_FLAG_TOUCH_FEEDBACK_DISABLED;
+      if (Build.VERSION.SDK_INT >= AndroidVersions.API_34_ANDROID_14) {
+        flags |= VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP;
+      }
+    }
+    return flags;
+  }
+
+  public static class VirtualDisplayCallback extends IVirtualDisplayCallback.Stub {
+    @Override
+    public void onPaused() {}
+
+    @Override
+    public void onResumed() {}
+
+    @Override
+    public void onStopped() {}
+  }
+
+  @SuppressLint("NewApi")
+  private static VirtualDisplayConfig buildVirtualDisplayConfig(
+      VirtualDisplayArgs virtualDisplayArgs, Surface surface, int flags, int width) {
+    VirtualDisplayConfig.Builder builder =
+        new VirtualDisplayConfig.Builder(
+                virtualDisplayArgs.virtualDisplayName,
+                width,
+                virtualDisplayArgs.height,
+                virtualDisplayArgs.dpi)
+            .setSurface(surface)
+            .setFlags(flags);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      builder.setRequestedRefreshRate(virtualDisplayArgs.refreshRate);
+    }
+    return builder.build();
+  }
+}

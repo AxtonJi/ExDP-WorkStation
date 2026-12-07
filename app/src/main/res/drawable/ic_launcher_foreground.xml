@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- External Display Monitor Body (centered upper-right in safe zone) -->
+    <path
+        android:pathData="M34,27h46a5,5 0,0 1,5 5v29a5,5 0,0 1,-5 5H34a5,5 0,0 1,-5 -5V32a5,5 0,0 1,5 -5z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="30"
+                android:startY="27"
+                android:endX="85"
+                android:endY="66"
+                android:type="linear">
+                <item android:color="#38BDF8" android:offset="0.0" />
+                <item android:color="#3B82F6" android:offset="0.55" />
+                <item android:color="#6366F1" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner dark glass screen surface -->
+    <path
+        android:fillColor="#0D1930"
+        android:pathData="M35.5,30.5h43a2,2 0,0 1,2 2v26a2,2 0,0 1,-2 2h-43a2,2 0,0 1,-2 -2v-26a2,2 0,0 1,2 -2z" />
+
+    <!-- Desktop Window Tile 1 (Primary Workspace Window) -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:fillAlpha="0.92"
+        android:pathData="M38.5,34.5h23a1.8,1.8 0,0 1,1.8 1.8v14.4a1.8,1.8 0,0 1,-1.8 1.8h-23a1.8,1.8 0,0 1,-1.8 -1.8V36.3a1.8,1.8 0,0 1,1.8 -1.8z" />
+
+    <!-- Desktop Window Tile 2 (Side Panel Window) -->
+    <path
+        android:fillColor="#38BDF8"
+        android:fillAlpha="0.72"
+        android:pathData="M65.8,34.5h9.7a1.8,1.8 0,0 1,1.8 1.8v14.4a1.8,1.8 0,0 1,-1.8 1.8h-9.7a1.8,1.8 0,0 1,-1.8 -1.8V36.3a1.8,1.8 0,0 1,1.8 -1.8z" />
+
+    <!-- Desktop Taskbar Pill -->
+    <path
+        android:fillColor="#94A3B8"
+        android:fillAlpha="0.65"
+        android:pathData="M48,55.5h18a1.4,1.4 0,0 1,0 2.8H48a1.4,1.4 0,0 1,0 -2.8z" />
+
+    <!-- Monitor Stand Neck & Base -->
+    <path
+        android:fillColor="#93C5FD"
+        android:pathData="M53.5,66h7v6.5h-7z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M45,72h24a2,2 0,0 1,2 2v1a1.5,1.5 0,0 1,-1.5 1.5H44.5A1.5,1.5 0,0 1,43 75v-1a2,2 0,0 1,2 -2z" />
+
+    <!-- Handheld Trackpad / Phone Controller Overlay (Bottom-Left) -->
+    <path
+        android:fillColor="#0B1222"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.2"
+        android:pathData="M25,53h21a4,4 0,0 1,4 4v20a4,4 0,0 1,-4 4H25a4,4 0,0 1,-4 -4V57a4,4 0,0 1,4 -4z" />
+
+    <!-- Trackpad Surface Subtle Highlight -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M26,56.5h19a1.5,1.5 0,0 1,1.5 1.5v15.5a1.5,1.5 0,0 1,-1.5 1.5H26a1.5,1.5 0,0 1,-1.5 -1.5V58a1.5,1.5 0,0 1,1.5 -1.5z" />
+
+    <!-- Trackpad Home Bar -->
+    <path
+        android:fillColor="#38BDF8"
+        android:fillAlpha="0.75"
+        android:pathData="M31.5,77.2h8a1,1 0,0 1,0 2h-8a1,1 0,0 1,0 -2z" />
+
+    <!-- Precision Pointer Cursor bridging Trackpad -> Monitor -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#0F172A"
+        android:strokeWidth="1.2"
+        android:strokeLineJoin="round"
+        android:pathData="M36.5,58.5L51.5,64.8L44.8,67.2L42.3,74.0Z" />
+</vector>
