@@ -19,4 +19,14 @@ interface IExDPPrivilegedService {
     void stopListenVolumeKey() = 6;
 
     void startListenVolumeKeyRemote() = 7;
+
+    boolean setAppCompatOverride(String packageName, String changeName, boolean enabled) = 8;
+
+    String getAppCompatFlags(String packageName) = 9;
+
+    void forceStopPackage(String packageName) = 10;
+
+    boolean setExternalStatusBarFlush(boolean enabled) = 11;
+
+    boolean isExternalStatusBarFlushActive() = 12;
 }

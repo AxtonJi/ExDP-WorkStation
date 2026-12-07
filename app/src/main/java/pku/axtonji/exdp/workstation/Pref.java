@@ -32,6 +32,7 @@ public class Pref {
   public static final String KEY_AIR_MOUSE_VOLUME_KEYS = "air_mouse_volume_keys";
   public static final String KEY_DEFAULT_PAD_MODE = "default_pad_mode";
   public static final String KEY_DIRECT_TOUCH_PREVIEW = "direct_touch_preview";
+  public static final String KEY_AUTO_FLUSH_EXTERNAL_STATUS_BAR = "auto_flush_external_status_bar";
 
   // managed virtual display keys
   public static final String KEY_ROTATES_WITH_CONTENT = "rotates_with_content";
@@ -306,6 +307,14 @@ public class Pref {
 
   public static void setDirectTouchPreviewEnabled(boolean v) {
     _prefs().edit().putBoolean(KEY_DIRECT_TOUCH_PREVIEW, v).apply();
+  }
+
+  public static boolean getAutoFlushExternalStatusBar() {
+    return _prefs().getBoolean(KEY_AUTO_FLUSH_EXTERNAL_STATUS_BAR, false);
+  }
+
+  public static void setAutoFlushExternalStatusBar(boolean v) {
+    _prefs().edit().putBoolean(KEY_AUTO_FLUSH_EXTERNAL_STATUS_BAR, v).apply();
   }
 
   public static void clearAll() {

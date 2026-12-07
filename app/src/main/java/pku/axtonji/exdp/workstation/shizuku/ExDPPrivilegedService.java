@@ -235,4 +235,183 @@ public class ExDPPrivilegedService extends IExDPPrivilegedService.Stub {
       volumeKeyThread = null;
     }
   }
+
+  private static final String[] MANAGED_COMPAT_CHANGES = {
+    "OVERRIDE_EXCLUDE_CAPTION_INSETS_FROM_APP_BOUNDS",
+    "OVERRIDE_AUTO_RESTART_ON_DISPLAY_MOVE",
+    "OVERRIDE_ENABLE_COMPAT_IGNORE_REQUESTED_ORIENTATION",
+    "FORCE_RESIZE_APP"
+  };
+
+  private static final String OVERLAY_STATUSBAR_TOP = "exdp_statusbar_top";
+  private static final String OVERLAY_STATUSBAR_CORNER = "exdp_statusbar_corner";
+
+  private static boolean _isSafeToken(String s) {
+    if (s == null || s.isEmpty() || s.length() > 160) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean ok =
+          (c >= 'a' && c <= 'z')
+              || (c >= 'A' && c <= 'Z')
+              || (c >= '0' && c <= '9')
+              || c == '.'
+              || c == '_'
+              || c == '-';
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  private int _execStatus(String... command) {
+    try {
+      ProcessBuilder pb = new ProcessBuilder(command);
+      pb.redirectErrorStream(true);
+      Process process = pb.start();
+      try (java.io.BufferedReader reader =
+          new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()))) {
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) {
+          sb.append(line).append('\n');
+        }
+        int code = process.waitFor();
+        if (code != 0) {
+          Log.w("ExDPPrivilegedService", "cmd failed (" + code + "): " + sb);
+        }
+        return code;
+      }
+    } catch (Throwable e) {
+      Log.e("ExDPPrivilegedService", "execStatus error: " + e.getMessage());
+      return -1;
+    }
+  }
+
+  @Override
+  public boolean setAppCompatOverride(String packageName, String changeName, boolean enabled)
+      throws RemoteException {
+    if (!_isSafeToken(packageName) || !_isSafeToken(changeName)) {
+      return false;
+    }
+    String action = enabled ? "enable" : "reset";
+    int code = _execStatus("am", "compat", action, changeName, packageName);
+    return code == 0;
+  }
+
+  @Override
+  public String getAppCompatFlags(String packageName) throws RemoteException {
+    if (!_isSafeToken(packageName)) {
+      return "";
+    }
+    String dump = _exec("dumpsys", "platform_compat");
+    String marker = packageName + "=true";
+    StringBuilder active = new StringBuilder();
+    for (String line : dump.split("\n")) {
+      if (!line.contains(marker)) continue;
+      for (String change : MANAGED_COMPAT_CHANGES) {
+        if (line.contains("name=" + change + ";")) {
+          if (active.length() > 0) active.append(',');
+          active.append(change);
+        }
+      }
+    }
+    return active.toString();
+  }
+
+  @Override
+  public void forceStopPackage(String packageName) throws RemoteException {
+    if (!_isSafeToken(packageName)) {
+      return;
+    }
+    _execStatus("am", "force-stop", packageName);
+  }
+
+  private java.util.List<String> _findFabricatedStatusBarOverlays() {
+    java.util.List<String> ids = new java.util.ArrayList<>();
+    try {
+      String out = _exec("cmd", "overlay", "list", "com.android.systemui");
+      for (String raw : out.split("\n")) {
+        String line = raw.trim();
+        if (!line.contains(OVERLAY_STATUSBAR_TOP) && !line.contains(OVERLAY_STATUSBAR_CORNER)) {
+          continue;
+        }
+        int idx = line.lastIndexOf(' ');
+        String id = idx >= 0 ? line.substring(idx + 1).trim() : line;
+        if (!id.isEmpty()) {
+          ids.add(id);
+        }
+      }
+    } catch (Throwable e) {
+      Log.w("ExDPPrivilegedService", "list overlays failed: " + e.getMessage());
+    }
+    return ids;
+  }
+
+  @Override
+  public boolean setExternalStatusBarFlush(boolean enabled) throws RemoteException {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      return false;
+    }
+    if (enabled) {
+      // Fabricate runtime RRO overriding phone punch-hole top padding & corner inset to 0dp.
+      // 0x05 = TypedValue.TYPE_DIMENSION, 0x00000001 = 0dp (COMPLEX_UNIT_DIP).
+      _execStatus(
+          "cmd",
+          "overlay",
+          "fabricate",
+          "--target",
+          "com.android.systemui",
+          "--name",
+          OVERLAY_STATUSBAR_TOP,
+          "com.android.systemui:dimen/status_bar_padding_top",
+          "0x05",
+          "0x00000001");
+      _execStatus(
+          "cmd",
+          "overlay",
+          "fabricate",
+          "--target",
+          "com.android.systemui",
+          "--name",
+          OVERLAY_STATUSBAR_CORNER,
+          "com.android.systemui:dimen/rounded_corner_content_padding",
+          "0x05",
+          "0x00000001");
+
+      java.util.List<String> ids = _findFabricatedStatusBarOverlays();
+      boolean anyEnabled = false;
+      for (String id : ids) {
+        int rc = _execStatus("cmd", "overlay", "enable", id);
+        _execStatus("cmd", "overlay", "set-priority", id, "highest");
+        if (rc == 0) {
+          anyEnabled = true;
+        }
+      }
+      return anyEnabled || isExternalStatusBarFlushActive();
+    } else {
+      java.util.List<String> ids = _findFabricatedStatusBarOverlays();
+      for (String id : ids) {
+        _execStatus("cmd", "overlay", "disable", id);
+        _execStatus("cmd", "overlay", "erase", id);
+      }
+      return true;
+    }
+  }
+
+  @Override
+  public boolean isExternalStatusBarFlushActive() throws RemoteException {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      return false;
+    }
+    try {
+      String out = _exec("cmd", "overlay", "list", "com.android.systemui");
+      for (String raw : out.split("\n")) {
+        String line = raw.trim();
+        if (line.startsWith("[x]") && line.contains(OVERLAY_STATUSBAR_TOP)) {
+          return true;
+        }
+      }
+    } catch (Throwable ignored) {
+    }
+    return false;
+  }
 }

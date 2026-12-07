@@ -6,7 +6,7 @@
 [![Package](https://img.shields.io/badge/Package-pku.axtonji.exdp.workstation-1E3A8A.svg)](#)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg)](https://developer.android.com/)
 [![Compatibility](https://img.shields.io/badge/Modes-Root%20%7C%20Shizuku%20ADB%20%7C%20ADB%20%7C%20Accessibility-6750A4.svg)](#权限兼容矩阵)
-[![Version](https://img.shields.io/badge/Version-v1.3.3-orange.svg)](#)
+[![Version](https://img.shields.io/badge/Version-v1.4.0-orange.svg)](#)
 
 **ExDP WorkStation（Android External Display WorkStation）** 是由 `pku.axtonji` 维护的 Android 外接显示器、桌面模式（Desktop Mode）与 AR 眼镜一体化工作站控制端（包名：`pku.axtonji.exdp.workstation`）。它将**多屏显示参数管理**、**笔记本级多指触控板**、**陀螺仪空鼠遥控**、**60fps 实时直触透传**以及**手机原生键盘中继**整合在同一个 Material Design 3 界面中，并完整支持从 **Root** 向下兼容至 **Shizuku（ADB）**、**直连 ADB 授权**与**纯无障碍模式**。
 
@@ -15,7 +15,10 @@
 ## 核心特性
 
 ### 1. 多屏工作站管理
-- **全参数调节**：按显示器独立配置分辨率、整体缩放比例、DPI 显示密度、刷新率模式（FPS）与屏幕旋转，并支持一键还原默认配置。
+- **全参数调节**：按显示器独立配置分辨率、整体缩放比例、DPI 显示密度（内置 160 / 240 / 280 / 320 标准桌面 DPI 快捷档位）、刷新率模式（FPS）与屏幕旋转，并支持一键还原默认配置。
+- **内置桌面窗口与状态栏修复（无需 LSPosed）**：
+  - **外接屏自动压平状态栏顶距**：通过 Android 12+ 原生动态 RRO（`cmd overlay fabricate`）在外接显示器接入时自动消除手机挖孔屏带来的顶部留白，拔出显示器后自动还原手机内屏布局。
+  - **按应用桌面窗口修复**：通过 Android 原生 `platform_compat` 框架一键按应用修复 `- □ ×` 标题栏下方留白（如 WPS Office PC）、跨屏切换自动重启防 DPI 错乱（如 WPS / Bilibili）、解除竖屏锁定与强制允许自由缩放。
 - **桌面模式增强**：集中管理强制外屏桌面模式、自由窗口（Freeform）、应用强制可缩放、解除投屏黑屏保护、禁用 USB 自动音频路由与内容帧率匹配策略。
 - **外屏应用启动与任务切换**：直接在外接屏幕启动任意应用，或在触控板内通过底部弹窗查看并切换当前外屏正在运行的任务。
 - **托管虚拟屏与实体外设绑定**：支持在旧版 Android 上创建托管虚拟屏，并可将外接实体键盘/鼠标绑定路由至指定屏幕。

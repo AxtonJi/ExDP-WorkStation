@@ -62,6 +62,7 @@ public class SettingsFragment extends Fragment {
   private MaterialSwitch enableFreeformCheckbox;
   private MaterialSwitch enableNonResizableCheckbox;
   private MaterialSwitch disableScreenShareProtectionCheckbox;
+  private MaterialSwitch autoFlushStatusBarCheckbox;
   private MaterialSwitch disableUsbAudioCheckbox;
   private MaterialSwitch useRealScreenOffCheckbox;
   private MaterialSwitch touchpadAccessibilityOverlayCheckbox;
@@ -107,6 +108,28 @@ public class SettingsFragment extends Fragment {
     enableNonResizableCheckbox = view.findViewById(R.id.enable_non_resizable_checkbox);
     disableScreenShareProtectionCheckbox =
         view.findViewById(R.id.disable_screen_share_protection_checkbox);
+    autoFlushStatusBarCheckbox = view.findViewById(R.id.auto_flush_statusbar_checkbox);
+    View desktopAppCompatRow = view.findViewById(R.id.desktop_app_compat_row);
+    if (desktopAppCompatRow != null) {
+      desktopAppCompatRow.setOnClickListener(
+          v -> {
+            int extDisplayId = Display.DEFAULT_DISPLAY;
+            DisplayManager dm = requireContext().getSystemService(DisplayManager.class);
+            if (dm != null) {
+              for (Display d : dm.getDisplays()) {
+                int id = d.getDisplayId();
+                if (id != Display.DEFAULT_DISPLAY
+                    && id != State.managedVirtualDisplayHostDisplayId
+                    && id != State.mirrorDisplayId) {
+                  extDisplayId = id;
+                  break;
+                }
+              }
+            }
+            pku.axtonji.exdp.workstation.input.DesktopAppCompatSheet.show(
+                requireContext(), extDisplayId, null);
+          });
+    }
     disableUsbAudioCheckbox = view.findViewById(R.id.disable_usb_audio_checkbox);
     useRealScreenOffCheckbox = view.findViewById(R.id.use_real_screen_off_checkbox);
     touchpadAccessibilityOverlayCheckbox =
@@ -130,6 +153,7 @@ public class SettingsFragment extends Fragment {
     boolean granted = PermissionManager.grant("android.permission.WRITE_SECURE_SETTINGS");
     _setupFusionControls();
     _setupDisableScreenShareProtectionCheckbox();
+    _setupAutoFlushStatusBarCheckbox();
     _setupForceDesktopCheckbox();
     _setupForceResizableCheckbox();
     _setupEnableFreeformCheckbox();
@@ -326,6 +350,18 @@ public class SettingsFragment extends Fragment {
 
   private void _setupDisableScreenShareProtectionCheckbox() {
     _bindGlobalSetting(disableScreenShareProtectionCheckbox, DISABLE_SCREEN_SHARE_PROTECTIONS_KEY);
+  }
+
+  private void _setupAutoFlushStatusBarCheckbox() {
+    if (autoFlushStatusBarCheckbox == null) return;
+    autoFlushStatusBarCheckbox.setOnCheckedChangeListener(null);
+    autoFlushStatusBarCheckbox.setChecked(Pref.getAutoFlushExternalStatusBar());
+    autoFlushStatusBarCheckbox.setEnabled(ShizukuUtils.hasPermission());
+    autoFlushStatusBarCheckbox.setOnCheckedChangeListener(
+        (buttonView, isChecked) -> {
+          Pref.setAutoFlushExternalStatusBar(isChecked);
+          pku.axtonji.exdp.workstation.job.DisplayMonitor.syncExternalStatusBarFlush();
+        });
   }
 
   private void _setupDisableUsbAudioCheckbox() {
@@ -549,6 +585,7 @@ public class SettingsFragment extends Fragment {
       try {
         State.userService.stopListenVolumeKey();
         State.userService.setScreenPower(SurfaceControl.POWER_MODE_NORMAL);
+        State.userService.setExternalStatusBarFlush(false);
       } catch (RemoteException e) {
         State.log("failed to restore screen power: " + e.getMessage());
       }
@@ -633,6 +670,7 @@ public class SettingsFragment extends Fragment {
 
     _setupFusionControls();
     _setupDisableScreenShareProtectionCheckbox();
+    _setupAutoFlushStatusBarCheckbox();
     _setupForceDesktopCheckbox();
     _setupForceResizableCheckbox();
     _setupEnableFreeformCheckbox();

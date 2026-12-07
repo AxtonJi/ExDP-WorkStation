@@ -70,6 +70,7 @@ public class State {
         public void onServiceConnected(ComponentName componentName, IBinder binder) {
           State.log("user service connected");
           State.userService = IExDPPrivilegedService.Stub.asInterface(binder);
+          pku.axtonji.exdp.workstation.job.DisplayMonitor.syncExternalStatusBarFlush();
           if (State.currentActivity.get() != null) {
             State.currentActivity.get().runOnUiThread(() -> State.resumeJob());
           }

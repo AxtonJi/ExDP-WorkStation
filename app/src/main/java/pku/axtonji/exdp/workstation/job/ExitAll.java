@@ -30,7 +30,15 @@ public class ExitAll {
       State.managedVirtualDisplay.release();
       State.managedVirtualDisplay = null;
     }
-    State.currentActivity.get().finish();
+    if (State.userService != null) {
+      try {
+        State.userService.setExternalStatusBarFlush(false);
+      } catch (Throwable ignored) {
+      }
+    }
+    if (State.currentActivity.get() != null) {
+      State.currentActivity.get().finish();
+    }
 
     android.os.Process.killProcess(android.os.Process.myPid());
     System.exit(0);

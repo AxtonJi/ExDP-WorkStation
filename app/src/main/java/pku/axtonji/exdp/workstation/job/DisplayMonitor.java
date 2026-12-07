@@ -15,15 +15,21 @@ import pku.axtonji.exdp.workstation.shizuku.ShizukuUtils;
 
 public class DisplayMonitor {
   private static boolean registered = false;
+  private static DisplayManager trackedDisplayManager;
+  private static final java.util.concurrent.ExecutorService OVERLAY_EXEC =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
 
   public static void init(DisplayManager displayManager) {
+    trackedDisplayManager = displayManager;
     if (registered) {
+      syncExternalStatusBarFlush();
       return;
     }
     registered = true;
     for (Display display : displayManager.getDisplays()) {
       handleNewDisplay(display);
     }
+    syncExternalStatusBarFlush();
     displayManager.registerDisplayListener(
         new DisplayManager.DisplayListener() {
           @Override
@@ -33,6 +39,7 @@ public class DisplayMonitor {
             if (display != null) {
               handleNewDisplay(display);
             }
+            syncExternalStatusBarFlush();
           }
 
           @Override
@@ -41,6 +48,7 @@ public class DisplayMonitor {
             if (State.floatingButtonService != null) {
               State.floatingButtonService.onDisplayRemoved(displayId);
             }
+            syncExternalStatusBarFlush();
             Context context = State.currentActivity.get();
             if (context != null) {
               State.reconcileLastSingleAppDisplay(context);
@@ -56,6 +64,38 @@ public class DisplayMonitor {
           }
         },
         null);
+  }
+
+  public static boolean hasConnectedExternalDisplay(DisplayManager dm) {
+    if (dm == null) return false;
+    for (Display d : dm.getDisplays()) {
+      int id = d.getDisplayId();
+      if (id != Display.DEFAULT_DISPLAY
+          && id != State.managedVirtualDisplayHostDisplayId
+          && id != State.mirrorDisplayId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public static void syncExternalStatusBarFlush() {
+    pku.axtonji.exdp.workstation.shizuku.IExDPPrivilegedService svc = State.userService;
+    if (svc == null || !ShizukuUtils.hasPermission()) return;
+    boolean wantFlush =
+        Pref.getAutoFlushExternalStatusBar() && hasConnectedExternalDisplay(trackedDisplayManager);
+    OVERLAY_EXEC.execute(
+        () -> {
+          try {
+            boolean active = svc.isExternalStatusBarFlushActive();
+            if (wantFlush != active) {
+              svc.setExternalStatusBarFlush(wantFlush);
+              State.log("auto external status-bar flush -> " + wantFlush);
+            }
+          } catch (Throwable e) {
+            State.log("syncExternalStatusBarFlush failed: " + e.getMessage());
+          }
+        });
   }
 
   private static void handleNewDisplay(Display display) {
