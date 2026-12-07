@@ -27,6 +27,7 @@ public class ExDPApplication extends Application {
   public void onCreate() {
     super.onCreate();
     appContext = getApplicationContext();
+    pku.axtonji.exdp.workstation.input.SystemGestureGuard.restoreSystemBackEdges(appContext);
     DynamicColors.applyToActivitiesIfAvailable(this);
   }
 

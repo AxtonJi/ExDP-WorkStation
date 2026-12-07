@@ -48,6 +48,9 @@ public class DisplayMonitor {
             if (State.floatingButtonService != null) {
               State.floatingButtonService.onDisplayRemoved(displayId);
             }
+            if (!hasConnectedExternalDisplay(trackedDisplayManager)) {
+              unplugVirtualHidDevicesAsync();
+            }
             syncExternalStatusBarFlush();
             Context context = State.currentActivity.get();
             if (context != null) {
@@ -79,23 +82,36 @@ public class DisplayMonitor {
     return false;
   }
 
-  public static void syncExternalStatusBarFlush() {
-    pku.axtonji.exdp.workstation.shizuku.IExDPPrivilegedService svc = State.userService;
-    if (svc == null || !ShizukuUtils.hasPermission()) return;
-    boolean wantFlush =
-        Pref.getAutoFlushExternalStatusBar() && hasConnectedExternalDisplay(trackedDisplayManager);
+  public static void unplugVirtualHidDevicesAsync() {
     OVERLAY_EXEC.execute(
         () -> {
           try {
-            boolean active = svc.isExternalStatusBarFlushActive();
-            if (wantFlush != active) {
-              svc.setExternalStatusBarFlush(wantFlush);
-              State.log("auto external status-bar flush -> " + wantFlush);
+            if (State.userService != null) {
+              State.userService.closeVirtualMouse();
+              State.userService.closeVirtualKeyboard();
+              State.log("Unplugged virtual HID keyboard & mouse after external display disconnect");
             }
-          } catch (Throwable e) {
-            State.log("syncExternalStatusBarFlush failed: " + e.getMessage());
+          } catch (Throwable ignored) {
+          }
+          try {
+            if (ShizukuUtils.hasPermission()) {
+              android.hardware.input.IInputManager im = WorkstationServiceBridge.getInputManager();
+              if (im != null) {
+                im.removeUniqueIdAssociation(
+                    pku.axtonji.exdp.workstation.shizuku.VirtualHidMouse.DEVICE_PHYS);
+                im.removeUniqueIdAssociation(
+                    pku.axtonji.exdp.workstation.shizuku.VirtualHidKeyboard.DEVICE_PHYS);
+              }
+            }
+          } catch (Throwable ignored) {
           }
         });
+  }
+
+  public static void syncExternalStatusBarFlush() {
+    // Native sw600dp RRO overlays only affect external displays (sw600dp+) and leave the
+    // built-in phone screen untouched, so they are managed explicitly by the user inside
+    // DesktopAppCompatSheet and must not be auto-disabled on display events.
   }
 
   private static void handleNewDisplay(Display display) {

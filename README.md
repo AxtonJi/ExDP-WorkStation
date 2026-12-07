@@ -6,7 +6,7 @@
 [![Package](https://img.shields.io/badge/Package-pku.axtonji.exdp.workstation-1E3A8A.svg)](#)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg)](https://developer.android.com/)
 [![Compatibility](https://img.shields.io/badge/Modes-Root%20%7C%20Shizuku%20ADB%20%7C%20ADB%20%7C%20Accessibility-6750A4.svg)](#权限兼容矩阵)
-[![Version](https://img.shields.io/badge/Version-v1.4.2-orange.svg)](#)
+[![Version](https://img.shields.io/badge/Version-v1.4.9-orange.svg)](https://github.com/AxtonJi/ExDP-WorkStation/releases/latest)
 
 **ExDP WorkStation（Android External Display WorkStation）** 是由 `pku.axtonji` 维护的 Android 外接显示器、桌面模式（Desktop Mode）与 AR 眼镜一体化工作站控制端（包名：`pku.axtonji.exdp.workstation`）。它将**多屏显示参数管理**、**笔记本级多指触控板**、**陀螺仪空鼠遥控**、**60fps 实时直触透传**以及**手机原生键盘中继**整合在同一个 Material Design 3 界面中，并完整支持从 **Root** 向下兼容至 **Shizuku（ADB）**、**直连 ADB 授权**与**纯无障碍模式**。
 
@@ -30,8 +30,9 @@
 
 ### 1. 多屏工作站管理
 - **全参数调节**：按显示器独立配置分辨率、整体缩放比例、DPI 显示密度（内置 160 / 240 / 280 / 320 标准桌面 DPI 快捷档位）、刷新率模式（FPS）与屏幕旋转，并支持一键还原默认配置。
-- **内置桌面窗口修复与悬停增强光标（无需 LSPosed）**：
-  - **可见浮层光标 + 原生悬停事件**：外接屏上绘制流畅的低延迟指针，并在 Shizuku（Root / ADB）模式下同步注入 `ACTION_HOVER_MOVE` 悬停事件，兼顾精准光标显示与桌面悬停高亮/工具提示。
+- **内置桌面窗口修复与原生系统鼠标指针（无需 LSPosed）**：
+  - **内核级虚拟 USB HID 鼠标（真正原生系统指针）**：在 Root / Shizuku 具备 `/dev/uhid` 权限时，自动注册虚拟 USB HID 鼠标并绑定至外接显示器，直接驱动 Android 原生 `PointerController` 渲染系统指针 —— 悬浮文本自动变 `I` 形指针、悬浮链接变手型、悬浮窗口边缘变缩放双箭头，同时自动隐藏自绘叠加光标（免 Root 兜底模式下自动使用全新黑底白边桌面细箭头）。
+  - **外接屏断连四重自动拔除保护**：外接显示器拔出、退出触控板或应用进程被杀时，客户端与特权服务侧守护线程会自动卸载虚拟 HID 键盘与鼠标并清理端口绑定，绝不残留手机端光标或挡住手机软键盘。
   - **按应用桌面窗口修复**：通过 Android 原生 `platform_compat` 框架一键按应用配置跨屏切换自动重启防 DPI 错乱（推荐 WPS / Bilibili）、标题栏兼容边界、解除竖屏锁定与强制允许自由缩放。
 - **桌面模式增强**：集中管理强制外屏桌面模式、自由窗口（Freeform）、应用强制可缩放、解除投屏黑屏保护、禁用 USB 自动音频路由与内容帧率匹配策略。
 - **外屏应用启动与任务切换**：直接在外接屏幕启动任意应用，或在触控板内通过底部弹窗查看并切换当前外屏正在运行的任务。
@@ -45,8 +46,9 @@
   - 结合角速度积分与防抖滤波，晃动手机即可隔空指向光标；支持音量键作为实体左键/返回，并支持 OLED 暗屏与硬件息屏遥控。
 - **所见即所点直触（默认横屏全屏）**：
   - 将外接屏幕画面以 1:1 比例实时渲染至手机画布，手指点击与多指操作直接映射到外屏对应坐标，左上角提供可自由拖动的半透明悬浮工具点。
-- **手机原生键盘中继**：
-  - 随时呼出手机端输入法（支持中英文与系统剪贴板）直接输入到外屏焦点窗口，附带 `Enter`、`Backspace`、`Tab`、`Esc`、方向键及 `Ctrl+A / C / V` 快捷条。
+- **内核级 MD3 物理键盘与外屏快捷工具**：
+  - 随时在触控板内呼出 Material Design 3 全尺寸实体键位面板，通过 `/dev/uhid` 虚拟 USB HID 键盘驱动外接屏原生外设输入法候选栏（支持 `Shift` 中英切换、`Ctrl+Space` 切输入法与全套功能/方向键），并支持免 Root 回退。
+  - 触控板工具栏内置一键「截外接屏」（原生 `screencap` 直出 4K 外接屏无损截图至相册）与「状态栏」快捷展开，并在保护触控板防误触退出的同时保留外接屏状态栏正常下拉。
 
 ---
 

@@ -61,6 +61,7 @@
             android:name=".TouchpadActivity"
             android:launchMode="singleTask"
             android:exported="false"
+            android:enableOnBackInvokedCallback="true"
             android:theme="@style/AppTheme" />
 
         <activity

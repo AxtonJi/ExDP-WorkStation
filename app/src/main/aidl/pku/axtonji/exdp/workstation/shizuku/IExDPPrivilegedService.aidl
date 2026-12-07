@@ -29,4 +29,32 @@ interface IExDPPrivilegedService {
     boolean setExternalStatusBarFlush(boolean enabled) = 11;
 
     boolean isExternalStatusBarFlushActive() = 12;
+
+    String getExternalStatusBarOverlayStatus() = 13;
+
+    boolean installExternalStatusBarOverlay(String sysUiApkPath, String fwApkPath) = 14;
+
+    boolean removeExternalStatusBarOverlay() = 15;
+
+    boolean openVirtualKeyboard() = 16;
+
+    boolean sendVirtualKeyboardReport(int modifiers, in byte[] keys) = 17;
+
+    void closeVirtualKeyboard() = 18;
+
+    boolean isVirtualKeyboardOpen() = 19;
+
+    boolean setSystemNavLock(boolean locked) = 20;
+
+    String captureDisplayScreenshot(int logicalDisplayId) = 21;
+
+    boolean expandStatusBar(boolean settings) = 22;
+
+    boolean openVirtualMouse() = 23;
+
+    boolean sendVirtualMouseReport(int buttons, int dx, int dy, int vWheel, int hWheel) = 24;
+
+    void closeVirtualMouse() = 25;
+
+    boolean isVirtualMouseOpen() = 26;
 }

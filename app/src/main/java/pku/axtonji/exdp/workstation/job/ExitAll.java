@@ -23,18 +23,20 @@ public class ExitAll {
     touchpadIntent.setAction(TouchpadAccessibilityService.class.getName());
     context.stopService(touchpadIntent);
 
+    try {
+      if (State.userService != null) {
+        State.userService.closeVirtualMouse();
+        State.userService.closeVirtualKeyboard();
+      }
+    } catch (Throwable ignored) {
+    }
+
     if (ManagedVirtualDisplayActivity.getInstance() != null) {
       ManagedVirtualDisplayActivity.getInstance().finish();
     }
     if (State.managedVirtualDisplay != null) {
       State.managedVirtualDisplay.release();
       State.managedVirtualDisplay = null;
-    }
-    if (State.userService != null) {
-      try {
-        State.userService.setExternalStatusBarFlush(false);
-      } catch (Throwable ignored) {
-      }
     }
     if (State.currentActivity.get() != null) {
       State.currentActivity.get().finish();

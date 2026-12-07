@@ -90,6 +90,182 @@ public final class DesktopAppCompatSheet {
     MaterialSwitch swResize = root.findViewById(R.id.compat_switch_resize);
     MaterialButton resetBtn = root.findViewById(R.id.compat_reset_btn);
     MaterialButton applyBtn = root.findViewById(R.id.compat_apply_btn);
+    TextView rroStatusText = root.findViewById(R.id.compat_rro_status_text);
+    MaterialSwitch rroSwitch = root.findViewById(R.id.compat_rro_switch);
+    MaterialButton rroInstallBtn = root.findViewById(R.id.compat_rro_install_btn);
+    MaterialButton rroRemoveBtn = root.findViewById(R.id.compat_rro_remove_btn);
+
+    final boolean[] rroUpdating = {false};
+    Runnable refreshRroStatus =
+        () -> {
+          IExDPPrivilegedService svc = State.userService;
+          if (svc == null) {
+            rroStatusText.setText(R.string.rro_statusbar_need_shizuku);
+            rroSwitch.setVisibility(View.GONE);
+            rroInstallBtn.setVisibility(View.GONE);
+            rroRemoveBtn.setVisibility(View.GONE);
+            return;
+          }
+          rroStatusText.setText(R.string.rro_statusbar_checking);
+          IO_EXEC.execute(
+              () -> {
+                String status = "NO_ROOT";
+                try {
+                  String s = svc.getExternalStatusBarOverlayStatus();
+                  if (s != null) status = s;
+                } catch (Throwable e) {
+                  State.log("getExternalStatusBarOverlayStatus failed: " + e.getMessage());
+                }
+                final String finalStatus = status;
+                MAIN.post(
+                    () -> {
+                      rroUpdating[0] = true;
+                      switch (finalStatus) {
+                        case "ACTIVE":
+                          rroStatusText.setText(R.string.rro_statusbar_status_active);
+                          rroSwitch.setVisibility(View.VISIBLE);
+                          rroSwitch.setEnabled(true);
+                          rroSwitch.setChecked(true);
+                          rroInstallBtn.setVisibility(View.GONE);
+                          rroRemoveBtn.setVisibility(View.VISIBLE);
+                          break;
+                        case "INSTALLED_DISABLED":
+                          rroStatusText.setText(R.string.rro_statusbar_status_disabled);
+                          rroSwitch.setVisibility(View.VISIBLE);
+                          rroSwitch.setEnabled(true);
+                          rroSwitch.setChecked(false);
+                          rroInstallBtn.setVisibility(View.GONE);
+                          rroRemoveBtn.setVisibility(View.VISIBLE);
+                          break;
+                        case "PENDING_REBOOT":
+                          rroStatusText.setText(R.string.rro_statusbar_status_pending_reboot);
+                          rroSwitch.setVisibility(View.GONE);
+                          rroInstallBtn.setVisibility(View.GONE);
+                          rroRemoveBtn.setVisibility(View.VISIBLE);
+                          break;
+                        case "NOT_INSTALLED_ROOT":
+                          rroStatusText.setText(R.string.rro_statusbar_status_ready);
+                          rroSwitch.setVisibility(View.GONE);
+                          rroInstallBtn.setVisibility(View.VISIBLE);
+                          rroInstallBtn.setEnabled(true);
+                          rroRemoveBtn.setVisibility(View.GONE);
+                          break;
+                        default:
+                          rroStatusText.setText(R.string.rro_statusbar_status_no_root);
+                          rroSwitch.setVisibility(View.GONE);
+                          rroInstallBtn.setVisibility(View.GONE);
+                          rroRemoveBtn.setVisibility(View.GONE);
+                          break;
+                      }
+                      rroUpdating[0] = false;
+                    });
+              });
+        };
+
+    rroSwitch.setOnCheckedChangeListener(
+        (btn, isChecked) -> {
+          if (rroUpdating[0]) return;
+          IExDPPrivilegedService svc = State.userService;
+          if (svc == null) return;
+          rroSwitch.setEnabled(false);
+          IO_EXEC.execute(
+              () -> {
+                boolean ok = false;
+                try {
+                  ok = svc.setExternalStatusBarFlush(isChecked);
+                } catch (Throwable e) {
+                  State.log("setExternalStatusBarFlush failed: " + e.getMessage());
+                }
+                final boolean finalOk = ok;
+                MAIN.post(
+                    () -> {
+                      rroSwitch.setEnabled(true);
+                      Toast.makeText(
+                              context,
+                              finalOk
+                                  ? (isChecked
+                                      ? R.string.flush_external_statusbar_enabled
+                                      : R.string.flush_external_statusbar_restored)
+                                  : R.string.rro_statusbar_action_failed,
+                              Toast.LENGTH_SHORT)
+                          .show();
+                      refreshRroStatus.run();
+                    });
+              });
+        });
+
+    rroInstallBtn.setOnClickListener(
+        v -> {
+          IExDPPrivilegedService svc = State.userService;
+          if (svc == null) {
+            Toast.makeText(context, R.string.shizuku_required, Toast.LENGTH_SHORT).show();
+            return;
+          }
+          rroInstallBtn.setEnabled(false);
+          IO_EXEC.execute(
+              () -> {
+                boolean ok = false;
+                try {
+                  java.io.File sysUiApk =
+                      _extractAssetOverlay(
+                          context, "overlays/ExDPSystemUIOverlay.apk", "ExDPSystemUIOverlay.apk");
+                  java.io.File fwApk =
+                      _extractAssetOverlay(
+                          context, "overlays/ExDPFrameworkOverlay.apk", "ExDPFrameworkOverlay.apk");
+                  if (sysUiApk != null && fwApk != null) {
+                    ok =
+                        svc.installExternalStatusBarOverlay(
+                            sysUiApk.getAbsolutePath(), fwApk.getAbsolutePath());
+                  }
+                } catch (Throwable e) {
+                  State.log("installExternalStatusBarOverlay failed: " + e.getMessage());
+                }
+                final boolean finalOk = ok;
+                MAIN.post(
+                    () -> {
+                      rroInstallBtn.setEnabled(true);
+                      Toast.makeText(
+                              context,
+                              finalOk
+                                  ? R.string.rro_statusbar_installed_reboot
+                                  : R.string.rro_statusbar_action_failed,
+                              Toast.LENGTH_LONG)
+                          .show();
+                      refreshRroStatus.run();
+                    });
+              });
+        });
+
+    rroRemoveBtn.setOnClickListener(
+        v -> {
+          IExDPPrivilegedService svc = State.userService;
+          if (svc == null) return;
+          rroRemoveBtn.setEnabled(false);
+          IO_EXEC.execute(
+              () -> {
+                boolean ok = false;
+                try {
+                  ok = svc.removeExternalStatusBarOverlay();
+                } catch (Throwable e) {
+                  State.log("removeExternalStatusBarOverlay failed: " + e.getMessage());
+                }
+                final boolean finalOk = ok;
+                MAIN.post(
+                    () -> {
+                      rroRemoveBtn.setEnabled(true);
+                      Toast.makeText(
+                              context,
+                              finalOk
+                                  ? R.string.rro_statusbar_removed
+                                  : R.string.rro_statusbar_action_failed,
+                              Toast.LENGTH_SHORT)
+                          .show();
+                      refreshRroStatus.run();
+                    });
+              });
+        });
+
+    refreshRroStatus.run();
 
     PackageManager pm = context.getPackageManager();
     final String[] currentPkg = {null};
@@ -271,6 +447,29 @@ public final class DesktopAppCompatSheet {
           if (onDismissCallback != null) onDismissCallback.run();
         });
     dialog.show();
+  }
+
+  private static java.io.File _extractAssetOverlay(
+      Context context, String assetPath, String outName) {
+    java.io.File dir = new java.io.File(context.getCacheDir(), "exdp_overlays");
+    if (!dir.exists() && !dir.mkdirs()) {
+      return null;
+    }
+    java.io.File outFile = new java.io.File(dir, outName);
+    try (java.io.InputStream in = context.getAssets().open(assetPath);
+        java.io.FileOutputStream out = new java.io.FileOutputStream(outFile)) {
+      byte[] buf = new byte[8192];
+      int n;
+      while ((n = in.read(buf)) != -1) {
+        out.write(buf, 0, n);
+      }
+      out.flush();
+      outFile.setReadable(true, false);
+      return outFile;
+    } catch (Throwable e) {
+      State.log("extractAssetOverlay failed (" + assetPath + "): " + e.getMessage());
+      return null;
+    }
   }
 
   private static boolean _isInstalled(PackageManager pm, String pkg) {

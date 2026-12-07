@@ -71,6 +71,7 @@ public class State {
           State.log("user service connected");
           State.userService = IExDPPrivilegedService.Stub.asInterface(binder);
           pku.axtonji.exdp.workstation.job.DisplayMonitor.syncExternalStatusBarFlush();
+          pku.axtonji.exdp.workstation.input.SystemGestureGuard.syncNavLockNow();
           if (State.currentActivity.get() != null) {
             State.currentActivity.get().runOnUiThread(() -> State.resumeJob());
           }

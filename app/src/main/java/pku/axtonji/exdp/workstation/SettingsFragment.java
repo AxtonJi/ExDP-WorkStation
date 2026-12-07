@@ -584,7 +584,6 @@ public class SettingsFragment extends Fragment {
       try {
         State.userService.stopListenVolumeKey();
         State.userService.setScreenPower(SurfaceControl.POWER_MODE_NORMAL);
-        State.userService.setExternalStatusBarFlush(false);
       } catch (RemoteException e) {
         State.log("failed to restore screen power: " + e.getMessage());
       }

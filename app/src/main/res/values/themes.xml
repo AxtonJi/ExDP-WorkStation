@@ -2,14 +2,93 @@
     <style name="AppTheme" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.ExDP.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.ExDP.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.ExDP.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.ExDP.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.ExDP.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.ExDP.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.ExDP.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.ExDP.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.ExDP.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.ExDP.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.ExDP.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.ExDP.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.ExDP.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.ExDP.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.ExDP.LabelSmall</item>
         <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.ExDP.Medium</item>
         <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.ExDP.Large</item>
         <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.ExDP.ExtraLarge</item>
     </style>
 
-    <style name="AppTheme.Transparent" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+    <style name="AppTheme.Transparent" parent="AppTheme">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
+    </style>
+
+    <!-- Google Sans Material 3 Type Scale -->
+    <style name="TextAppearance.ExDP.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
+    </style>
+    <style name="TextAppearance.ExDP.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="fontFamily">google-sans</item>
     </style>
 
     <style name="ShapeAppearance.ExDP.Medium" parent="ShapeAppearance.Material3.Corner.Medium">

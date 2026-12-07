@@ -50,6 +50,10 @@ public final class TouchpadToolsBottomSheet {
 
     void onRightClick();
 
+    void onCaptureExternalScreenshot();
+
+    void onExpandStatusBar();
+
     void onDirectPreviewChanged(boolean enabled);
 
     void onSheetDismissed();
@@ -154,6 +158,8 @@ public final class TouchpadToolsBottomSheet {
     MaterialButton recenterBtn = root.findViewById(R.id.tool_recenter_btn);
     MaterialButton recentsBtn = root.findViewById(R.id.tool_recents_btn);
     MaterialButton rightClickBtn = root.findViewById(R.id.tool_right_click_btn);
+    MaterialButton screenshotBtn = root.findViewById(R.id.tool_screenshot_btn);
+    MaterialButton statusBarBtn = root.findViewById(R.id.tool_statusbar_btn);
     MaterialSwitch directPreviewSwitch = root.findViewById(R.id.direct_preview_switch);
 
     if (oledDimActive) {
@@ -208,6 +214,22 @@ public final class TouchpadToolsBottomSheet {
           dialog.dismiss();
           cb.onRightClick();
         });
+
+    if (screenshotBtn != null) {
+      screenshotBtn.setOnClickListener(
+          v -> {
+            dialog.dismiss();
+            cb.onCaptureExternalScreenshot();
+          });
+    }
+
+    if (statusBarBtn != null) {
+      statusBarBtn.setOnClickListener(
+          v -> {
+            dialog.dismiss();
+            cb.onExpandStatusBar();
+          });
+    }
 
     directPreviewSwitch.setChecked(Pref.getDirectTouchPreviewEnabled());
     directPreviewSwitch.setOnCheckedChangeListener(

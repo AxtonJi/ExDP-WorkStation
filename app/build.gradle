@@ -17,8 +17,8 @@ android {
         applicationId = "pku.axtonji.exdp.workstation"
         minSdk = 26
         targetSdk = 36
-        versionCode = 111
-        versionName = "1.4.2"
+        versionCode = 118
+        versionName = "1.4.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

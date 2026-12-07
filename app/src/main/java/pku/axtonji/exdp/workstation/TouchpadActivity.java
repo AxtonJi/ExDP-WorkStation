@@ -61,9 +61,12 @@ import pku.axtonji.exdp.workstation.input.AirMouseController;
 import pku.axtonji.exdp.workstation.input.DisplayScaleBottomSheet;
 import pku.axtonji.exdp.workstation.input.ExternalAppsBottomSheet;
 import pku.axtonji.exdp.workstation.input.ExternalDisplayMirror;
+import pku.axtonji.exdp.workstation.input.ExternalKeyboardController;
+import pku.axtonji.exdp.workstation.input.ExternalMouseController;
 import pku.axtonji.exdp.workstation.input.GlassGestureRecognizer;
-import pku.axtonji.exdp.workstation.input.KeyboardRelayDialog;
 import pku.axtonji.exdp.workstation.input.LockController;
+import pku.axtonji.exdp.workstation.input.Md3HardwareKeyboardView;
+import pku.axtonji.exdp.workstation.input.SystemGestureGuard;
 import pku.axtonji.exdp.workstation.input.TouchpadToolsBottomSheet;
 import pku.axtonji.exdp.workstation.job.StartTouchPad;
 import pku.axtonji.exdp.workstation.shizuku.WorkstationServiceBridge;
@@ -112,6 +115,18 @@ public class TouchpadActivity extends AppCompatActivity {
   private MaterialButton keyboardButton;
   private MaterialButton appsButton;
   private MaterialButton unlockButton;
+
+  // MD3 External Hardware Keyboard panel
+  private View md3KeyboardPanel;
+  private View md3KeyboardHeader;
+  private MaterialButton md3KeyboardCloseBtn;
+  private Md3HardwareKeyboardView md3KeyboardView;
+  private ExternalKeyboardController externalKeyboardController;
+  private boolean md3KeyboardVisible = false;
+  private final ExecutorService keyboardExecutor = Executors.newSingleThreadExecutor();
+  private ExternalMouseController externalMouseController;
+  private volatile boolean nativeHidMouseActive = false;
+  private final ExecutorService mouseHidExecutor = Executors.newSingleThreadExecutor();
 
   // Saved insets & orientation for Direct Fullscreen restoration
   private int savedInsetLeft = 0;
@@ -164,7 +179,9 @@ public class TouchpadActivity extends AppCompatActivity {
   private boolean modalOpen = false;
   private boolean hintFaded = false;
   private float savedBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-  private OnBackPressedCallback pureFullscreenBackCallback;
+  private OnBackPressedCallback systemBackGuardCallback;
+  private long lastBackHintMs = 0L;
+  private final Runnable rehideSystemBarsRunnable = this::_applyStatusBarVisibility;
 
   // Input engines
   private GlassGestureRecognizer gestureRecognizer;
@@ -237,6 +254,13 @@ public class TouchpadActivity extends AppCompatActivity {
         @Override
         public void onDisplayRemoved(int id) {
           if (!isPreviewMode && id == displayId) {
+            if (externalMouseController != null) {
+              externalMouseController.destroy();
+            }
+            if (externalKeyboardController != null) {
+              externalKeyboardController.destroy();
+            }
+            pku.axtonji.exdp.workstation.job.DisplayMonitor.unplugVirtualHidDevicesAsync();
             finish();
           }
         }
@@ -378,19 +402,32 @@ public class TouchpadActivity extends AppCompatActivity {
       userManualRotation = savedInstanceState.getBoolean("user_manual_rotation", false);
       isPureFullscreenTrackpad =
           savedInstanceState.getBoolean("pure_fullscreen_trackpad", false);
+      md3KeyboardVisible = savedInstanceState.getBoolean("md3_keyboard_visible", false);
     } else {
       rotation = 1;
       currentMode = getIntent().getIntExtra(EXTRA_INITIAL_MODE, Pref.getDefaultPadMode());
     }
 
-    pureFullscreenBackCallback =
-        new OnBackPressedCallback(isPureFullscreenTrackpad) {
+    systemBackGuardCallback =
+        new OnBackPressedCallback(true) {
           @Override
           public void handleOnBackPressed() {
-            // In Pure Fullscreen Trackpad, ignore edge-back swipes; exit only with Volume keys.
+            // Always swallow system edge-back gestures so swiping near screen edges never exits
+            // the trackpad. Users exit intentionally via the top-right Exit button (or Volume keys
+            // in Pure Fullscreen Trackpad).
+            if (isPureFullscreenTrackpad) return;
+            long now = SystemClock.uptimeMillis();
+            if (now - lastBackHintMs > 4000L) {
+              lastBackHintMs = now;
+              Toast.makeText(
+                      TouchpadActivity.this,
+                      R.string.touchpad_system_gesture_locked_hint,
+                      Toast.LENGTH_SHORT)
+                  .show();
+            }
           }
         };
-    getOnBackPressedDispatcher().addCallback(this, pureFullscreenBackCallback);
+    getOnBackPressedDispatcher().addCallback(this, systemBackGuardCallback);
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       WindowManager.LayoutParams wlp = getWindow().getAttributes();
@@ -449,15 +486,37 @@ public class TouchpadActivity extends AppCompatActivity {
 
     _setupDirectPreviewSurface();
     _setupDirectTouchAndFab();
+    _setupMd3HardwareKeyboard();
 
     if (!isPreviewMode) {
       _showMouseCursor(targetDisplay);
+      if (inputManager != null) {
+        externalMouseController =
+            new ExternalMouseController(inputManager, displayId, mouseHidExecutor);
+        externalMouseController.setStateListener(
+            active -> {
+              nativeHidMouseActive = active;
+              if (active) {
+                _setOverlayCursorVisible(false);
+              } else if (currentMode != MODE_DIRECT) {
+                _setOverlayCursorVisible(true);
+              }
+            });
+        externalMouseController.startAsync();
+      }
     } else if (previewCursorDot != null) {
       previewCursorDot.setVisibility(View.VISIBLE);
     }
 
+    if (touchpadRoot != null) {
+      touchpadRoot.addOnLayoutChangeListener(
+          (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+              SystemGestureGuard.applyExclusionRects(v));
+    }
+
     touchpadArea.addOnLayoutChangeListener(
         (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+          SystemGestureGuard.applyExclusionRects(v);
           if (gestureRecognizer != null) {
             gestureRecognizer.setPadHeight(Math.max(1, bottom - top));
           }
@@ -516,6 +575,10 @@ public class TouchpadActivity extends AppCompatActivity {
     keyboardButton = findViewById(R.id.keyboard_button);
     appsButton = findViewById(R.id.apps_button);
     unlockButton = findViewById(R.id.unlock_pad_button);
+    md3KeyboardPanel = findViewById(R.id.md3_keyboard_panel);
+    md3KeyboardHeader = findViewById(R.id.md3_keyboard_header);
+    md3KeyboardCloseBtn = findViewById(R.id.md3_keyboard_close_btn);
+    md3KeyboardView = findViewById(R.id.md3_keyboard_view);
 
     if (touchpadArea != null
         && touchpadArea.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
@@ -535,17 +598,26 @@ public class TouchpadActivity extends AppCompatActivity {
     ViewCompat.setOnApplyWindowInsetsListener(
         touchpadRoot,
         (v, windowInsets) -> {
-          Insets bars =
-              windowInsets.getInsets(
-                  WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-          savedInsetLeft = bars.left;
-          savedInsetTop = bars.top;
-          savedInsetRight = bars.right;
-          savedInsetBottom = bars.bottom;
+          Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+          savedInsetLeft = cutout.left;
+          savedInsetTop = cutout.top;
+          savedInsetRight = cutout.right;
+          savedInsetBottom = cutout.bottom;
           if (currentMode == MODE_DIRECT || isPureFullscreenTrackpad) {
             v.setPadding(0, 0, 0, 0);
           } else {
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            v.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom);
+          }
+          if (md3KeyboardPanel != null) {
+            md3KeyboardPanel.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom);
+          }
+          // If the user transiently reveals status/nav bars by swiping an edge, re-hide quickly
+          // so a follow-up swipe stays inside the touchpad instead of jumping Home.
+          if (!modalOpen
+              && (windowInsets.isVisible(WindowInsetsCompat.Type.statusBars())
+                  || windowInsets.isVisible(WindowInsetsCompat.Type.navigationBars()))) {
+            mainHandler.removeCallbacks(rehideSystemBarsRunnable);
+            mainHandler.postDelayed(rehideSystemBarsRunnable, 150L);
           }
           return windowInsets;
         });
@@ -760,7 +832,11 @@ public class TouchpadActivity extends AppCompatActivity {
   private void _updateTouchpadOverlayVisibility() {
     if (touchpadOverlay == null) return;
     boolean showOverlay =
-        !isPreviewMode && currentMode != MODE_DIRECT && !modalOpen && !lockController.isLocked();
+        !isPreviewMode
+            && currentMode != MODE_DIRECT
+            && !modalOpen
+            && !md3KeyboardVisible
+            && !lockController.isLocked();
     touchpadOverlay.setVisibility(showOverlay ? View.VISIBLE : View.GONE);
   }
 
@@ -818,9 +894,8 @@ public class TouchpadActivity extends AppCompatActivity {
     if (keyboardButton != null) {
       keyboardButton.setOnClickListener(
           v -> {
-            _setModalOpen(true);
-            KeyboardRelayDialog.show(
-                this, inputManager, displayId, ipcExecutor, () -> _setModalOpen(false));
+            _hapticTick();
+            _showMd3Keyboard(true);
           });
     }
 
@@ -903,12 +978,8 @@ public class TouchpadActivity extends AppCompatActivity {
 
           @Override
           public void onOpenKeyboard() {
-            KeyboardRelayDialog.show(
-                TouchpadActivity.this,
-                inputManager,
-                displayId,
-                ipcExecutor,
-                () -> _setModalOpen(false));
+            _setModalOpen(false);
+            _showMd3Keyboard(true);
           }
 
           @Override
@@ -992,6 +1063,18 @@ public class TouchpadActivity extends AppCompatActivity {
           }
 
           @Override
+          public void onCaptureExternalScreenshot() {
+            _hapticTick();
+            _captureExternalDisplayScreenshot();
+          }
+
+          @Override
+          public void onExpandStatusBar() {
+            _hapticTick();
+            _expandExternalStatusBar();
+          }
+
+          @Override
           public void onDirectPreviewChanged(boolean enabled) {
             _updateDirectMirrorVisibility();
           }
@@ -999,6 +1082,80 @@ public class TouchpadActivity extends AppCompatActivity {
           @Override
           public void onSheetDismissed() {
             _setModalOpen(false);
+          }
+        });
+  }
+
+  private void _captureExternalDisplayScreenshot() {
+    final int targetId = displayId;
+    keyboardExecutor.execute(
+        () -> {
+          pku.axtonji.exdp.workstation.shizuku.IExDPPrivilegedService svc = State.userService;
+          if (svc == null) {
+            runOnUiThread(
+                () ->
+                    Toast.makeText(
+                            TouchpadActivity.this,
+                            R.string.screenshot_failed_shizuku,
+                            Toast.LENGTH_SHORT)
+                        .show());
+            return;
+          }
+          try {
+            String savedPath = svc.captureDisplayScreenshot(targetId);
+            if (savedPath != null && !savedPath.isEmpty()) {
+              android.media.MediaScannerConnection.scanFile(
+                  getApplicationContext(),
+                  new String[] {savedPath},
+                  new String[] {"image/png"},
+                  null);
+              runOnUiThread(
+                  () ->
+                      Toast.makeText(
+                              TouchpadActivity.this,
+                              R.string.screenshot_saved_gallery,
+                              Toast.LENGTH_SHORT)
+                          .show());
+            } else {
+              runOnUiThread(
+                  () ->
+                      Toast.makeText(
+                              TouchpadActivity.this,
+                              R.string.screenshot_failed_shizuku,
+                              Toast.LENGTH_SHORT)
+                          .show());
+            }
+          } catch (Throwable e) {
+            Log.w(TAG, "captureDisplayScreenshot failed: " + e.getMessage());
+            runOnUiThread(
+                () ->
+                    Toast.makeText(
+                            TouchpadActivity.this,
+                            R.string.screenshot_failed_shizuku,
+                            Toast.LENGTH_SHORT)
+                        .show());
+          }
+        });
+  }
+
+  private void _expandExternalStatusBar() {
+    keyboardExecutor.execute(
+        () -> {
+          pku.axtonji.exdp.workstation.shizuku.IExDPPrivilegedService svc = State.userService;
+          if (svc == null) {
+            runOnUiThread(
+                () ->
+                    Toast.makeText(
+                            TouchpadActivity.this,
+                            R.string.statusbar_failed_shizuku,
+                            Toast.LENGTH_SHORT)
+                        .show());
+            return;
+          }
+          try {
+            svc.expandStatusBar(true);
+          } catch (Throwable e) {
+            Log.w(TAG, "expandStatusBar failed: " + e.getMessage());
           }
         });
   }
@@ -1055,7 +1212,6 @@ public class TouchpadActivity extends AppCompatActivity {
 
     if (mode != MODE_TRACKPAD && isPureFullscreenTrackpad) {
       isPureFullscreenTrackpad = false;
-      if (pureFullscreenBackCallback != null) pureFullscreenBackCallback.setEnabled(false);
     }
 
     _applyFullscreenChrome();
@@ -1069,9 +1225,6 @@ public class TouchpadActivity extends AppCompatActivity {
 
   private void _enterPureFullscreenTrackpad() {
     isPureFullscreenTrackpad = true;
-    if (pureFullscreenBackCallback != null) {
-      pureFullscreenBackCallback.setEnabled(true);
-    }
     if (currentMode != MODE_TRACKPAD) {
       _selectMode(MODE_TRACKPAD, true);
     } else {
@@ -1087,9 +1240,6 @@ public class TouchpadActivity extends AppCompatActivity {
   private void _exitPureFullscreenTrackpad() {
     if (!isPureFullscreenTrackpad) return;
     isPureFullscreenTrackpad = false;
-    if (pureFullscreenBackCallback != null) {
-      pureFullscreenBackCallback.setEnabled(false);
-    }
     _applyFullscreenChrome();
     _updateHelp();
     if (!isPreviewMode) {
@@ -1230,8 +1380,12 @@ public class TouchpadActivity extends AppCompatActivity {
     _updateTouchpadOverlayVisibility();
     if (open) {
       airMouseController.stop();
-    } else if (currentMode == MODE_AIR_MOUSE && !lockController.isLocked()) {
-      airMouseController.start();
+    } else {
+      _applyStatusBarVisibility();
+      _refreshGestureExclusion();
+      if (currentMode == MODE_AIR_MOUSE && !lockController.isLocked()) {
+        airMouseController.start();
+      }
     }
   }
 
@@ -1444,16 +1598,7 @@ public class TouchpadActivity extends AppCompatActivity {
         public void onNavigate(GlassGestureRecognizer.NavTarget target) {
           _hapticTick();
           if (target == GlassGestureRecognizer.NavTarget.KEYBOARD) {
-            _setModalOpen(true);
-            KeyboardRelayDialog.show(
-                TouchpadActivity.this,
-                inputManager,
-                displayId,
-                ipcExecutor,
-                () -> {
-                  _setModalOpen(false);
-                  _applyStatusBarVisibility();
-                });
+            _showMd3Keyboard(true);
             return;
           }
           if (isPreviewMode) {
@@ -1708,6 +1853,11 @@ public class TouchpadActivity extends AppCompatActivity {
       return;
     }
 
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      externalMouseController.move(dx, dy);
+      return;
+    }
+
     // Also emit native hover events when privileged InputManager is available so desktop hover
     // tooltips and button highlights stay responsive alongside the visible overlay cursor.
     if (_usesNativeMouseCursor()) {
@@ -1760,6 +1910,10 @@ public class TouchpadActivity extends AppCompatActivity {
       _flashPreviewDot();
       return;
     }
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      externalMouseController.leftClick();
+      return;
+    }
     final float absX = cursorX + halfWidth;
     final float absY = cursorY + halfHeight;
     if (inputManager != null) {
@@ -1795,6 +1949,10 @@ public class TouchpadActivity extends AppCompatActivity {
       Toast.makeText(this, R.string.preview_action_right_click, Toast.LENGTH_SHORT).show();
       return;
     }
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      externalMouseController.rightClick();
+      return;
+    }
     final float absX = cursorX + halfWidth;
     final float absY = cursorY + halfHeight;
     if (inputManager != null) {
@@ -1823,6 +1981,10 @@ public class TouchpadActivity extends AppCompatActivity {
     float dir = Pref.getNaturalScroll() ? 1f : -1f;
     float vScroll = (dy / 42f) * dir;
     float hScroll = (-dx / 42f) * dir;
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      externalMouseController.scroll(hScroll, vScroll);
+      return;
+    }
     if (inputManager != null) {
       ipcExecutor.execute(() -> _injectScrollAxes(hScroll, vScroll));
       return;
@@ -1859,6 +2021,10 @@ public class TouchpadActivity extends AppCompatActivity {
       return;
     }
     dragDownTime = SystemClock.uptimeMillis();
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      externalMouseController.setLeftButtonDown(true);
+      return;
+    }
     if (inputManager != null) {
       long now = dragDownTime;
       final float absX = cursorX + halfWidth;
@@ -1879,6 +2045,10 @@ public class TouchpadActivity extends AppCompatActivity {
 
   private void _continueDrag() {
     if (!dragActive || isPreviewMode) return;
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      // _moveCursorByPixels already sends relative motion with BUTTON_LEFT held
+      return;
+    }
     if (inputManager != null) {
       long down = dragDownTime;
       long now = SystemClock.uptimeMillis();
@@ -1907,6 +2077,24 @@ public class TouchpadActivity extends AppCompatActivity {
     dragFromHold = false;
     dragTravelPx = 0f;
     if (isPreviewMode) return;
+    if (nativeHidMouseActive && externalMouseController != null && externalMouseController.isActive()) {
+      long elapsed = SystemClock.uptimeMillis() - dragDownTime;
+      long extraDelayMs =
+          (wasHoldWithoutDrag && elapsed < MIN_LONG_PRESS_HOLD_MS)
+              ? (MIN_LONG_PRESS_HOLD_MS - elapsed)
+              : 0L;
+      Runnable releaseTask = () -> {
+        if (externalMouseController != null) {
+          externalMouseController.setLeftButtonDown(false);
+        }
+      };
+      if (extraDelayMs > 0L) {
+        mainHandler.postDelayed(releaseTask, extraDelayMs);
+      } else {
+        releaseTask.run();
+      }
+      return;
+    }
     if (inputManager != null) {
       long down = dragDownTime;
       long elapsed = SystemClock.uptimeMillis() - down;
@@ -2352,6 +2540,8 @@ public class TouchpadActivity extends AppCompatActivity {
             touchpadOverlay = overlay;
             useAccessibilityTouchOverlay = true;
             touchpadOverlay.setOnTouchListener((v, ev) -> _handlePadMotionEvent(ev));
+            touchpadOverlay.addOnLayoutChangeListener(
+                (v, l, t, r, b, ol, ot, orr, ob) -> SystemGestureGuard.applyExclusionRects(v));
             _updateTouchpadOverlayVisibility();
             return;
           }
@@ -2382,6 +2572,8 @@ public class TouchpadActivity extends AppCompatActivity {
         wm.addView(overlayView, params);
         touchpadOverlay = overlayView;
         touchpadOverlay.setOnTouchListener((v, ev) -> _handlePadMotionEvent(ev));
+        touchpadOverlay.addOnLayoutChangeListener(
+            (v, l, t, r, b, ol, ot, orr, ob) -> SystemGestureGuard.applyExclusionRects(v));
         _updateTouchpadOverlayVisibility();
       } catch (Throwable e) {
         Log.w(TAG, "overlay attach failed, using activity touch surface: " + e.getMessage());
@@ -2466,6 +2658,14 @@ public class TouchpadActivity extends AppCompatActivity {
       }
       return;
     }
+    if (nativeHidMouseActive) {
+      _setOverlayCursorVisible(false);
+      return;
+    }
+    _setOverlayCursorVisible(visible);
+  }
+
+  private void _setOverlayCursorVisible(boolean visible) {
     if (useAccessibilityCursor) {
       TouchpadAccessibilityService service = TouchpadAccessibilityService.getInstance();
       if (service != null) service.setCursorVisible(visible);
@@ -2525,23 +2725,181 @@ public class TouchpadActivity extends AppCompatActivity {
   }
 
   private void _applyStatusBarVisibility() {
-    boolean hideAllBars = (currentMode == MODE_DIRECT || isPureFullscreenTrackpad);
-    boolean hideStatusOnly = (!hideAllBars && isOledDimEnabled);
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      WindowInsetsController controller = getWindow().getInsetsController();
-      if (controller == null) return;
-      if (hideAllBars) {
-        controller.hide(WindowInsets.Type.systemBars());
-        controller.setSystemBarsBehavior(
-            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-      } else if (hideStatusOnly) {
-        controller.hide(WindowInsets.Type.statusBars());
-        controller.show(WindowInsets.Type.navigationBars());
-        controller.setSystemBarsBehavior(
-            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-      } else {
-        controller.show(WindowInsets.Type.systemBars());
+    // Always keep the dedicated touchpad in immersive sticky mode so top/bottom edge swipes
+    // cannot accidentally pull down Notification Shade or swipe out to Home / Recents.
+    SystemGestureGuard.applyImmersiveSticky(getWindow());
+  }
+
+  private void _refreshGestureExclusion() {
+    SystemGestureGuard.applyExclusionRects(touchpadRoot);
+    SystemGestureGuard.applyExclusionRects(touchpadArea);
+    SystemGestureGuard.applyExclusionRects(touchpadOverlay);
+    SystemGestureGuard.applyExclusionRects(md3KeyboardPanel);
+  }
+
+  // ---- MD3 External Hardware Keyboard (3-finger swipe up / down) ----
+
+  @SuppressLint("ClickableViewAccessibility")
+  private void _setupMd3HardwareKeyboard() {
+    externalKeyboardController =
+        new ExternalKeyboardController(inputManager, displayId, isPreviewMode, keyboardExecutor);
+
+    if (md3KeyboardView != null) {
+      md3KeyboardView.setController(externalKeyboardController);
+      md3KeyboardView.setListener(() -> _hideMd3Keyboard(true));
+    }
+
+    externalKeyboardController.setStateListener(
+        new ExternalKeyboardController.StateListener() {
+          @Override
+          public void onBackendChanged(ExternalKeyboardController.BackendMode mode) {
+            State.log("MD3 external keyboard backend: " + mode);
+          }
+
+          @Override
+          public void onModifierStateChanged(
+              int activeModifiers, int stickyModifiers, boolean capsLock) {
+            if (md3KeyboardView != null) {
+              md3KeyboardView.updateModifierVisuals(activeModifiers, stickyModifiers, capsLock);
+            }
+          }
+        });
+
+    if (md3KeyboardCloseBtn != null) {
+      md3KeyboardCloseBtn.setOnClickListener(
+          v -> {
+            _hapticTick();
+            _hideMd3Keyboard(true);
+          });
+    }
+
+    if (md3KeyboardHeader != null) {
+      final float[] dragStartY = {0f};
+      final boolean[] dismissed = {false};
+      final float threshold = 32f * getResources().getDisplayMetrics().density;
+      md3KeyboardHeader.setOnTouchListener(
+          (v, event) -> {
+            switch (event.getActionMasked()) {
+              case MotionEvent.ACTION_DOWN:
+              case MotionEvent.ACTION_POINTER_DOWN:
+                dismissed[0] = false;
+                dragStartY[0] = event.getRawY();
+                return true;
+              case MotionEvent.ACTION_MOVE:
+                if (!dismissed[0] && (event.getRawY() - dragStartY[0]) >= threshold) {
+                  dismissed[0] = true;
+                  _hapticTick();
+                  _hideMd3Keyboard(true);
+                }
+                return true;
+              case MotionEvent.ACTION_UP:
+              case MotionEvent.ACTION_CANCEL:
+                return true;
+              default:
+                return false;
+            }
+          });
+    }
+
+    if (md3KeyboardPanel != null) {
+      md3KeyboardPanel.addOnLayoutChangeListener(
+          (v, l, t, r, b, ol, ot, orr, ob) -> SystemGestureGuard.applyExclusionRects(v));
+      if (md3KeyboardVisible) {
+        md3KeyboardPanel.post(() -> _showMd3Keyboard(false));
       }
+    }
+  }
+
+  private void _showMd3Keyboard(boolean animate) {
+    if (md3KeyboardPanel == null) return;
+    md3KeyboardVisible = true;
+    _endDragIfActive();
+    _endPinchIfActive();
+    if (gestureRecognizer != null) {
+      gestureRecognizer.reset(null);
+    }
+    if (airMouseController != null) {
+      airMouseController.stop();
+    }
+    _updateTouchpadOverlayVisibility();
+
+    if (externalKeyboardController != null) {
+      externalKeyboardController.ensureStarted();
+      externalKeyboardController.focusExternalDisplay();
+    }
+
+    // Keep the phone window non-focusable while the MD3 hardware keyboard is active so tapping
+    // keys on the phone never steals focus from the external monitor or its external-keyboard IME.
+    if (!isPreviewMode) {
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+    }
+
+    md3KeyboardPanel.animate().cancel();
+    md3KeyboardPanel.setVisibility(View.VISIBLE);
+    md3KeyboardPanel.bringToFront();
+    if (animate) {
+      float startOffset =
+          md3KeyboardPanel.getHeight() > 0
+              ? md3KeyboardPanel.getHeight()
+              : getResources().getDisplayMetrics().heightPixels;
+      md3KeyboardPanel.setTranslationY(startOffset);
+      md3KeyboardPanel.setAlpha(0.85f);
+      md3KeyboardPanel
+          .animate()
+          .translationY(0f)
+          .alpha(1f)
+          .setDuration(220L)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+          .withEndAction(this::_refreshGestureExclusion)
+          .start();
+    } else {
+      md3KeyboardPanel.setTranslationY(0f);
+      md3KeyboardPanel.setAlpha(1f);
+      _refreshGestureExclusion();
+    }
+  }
+
+  private void _hideMd3Keyboard(boolean animate) {
+    if (!md3KeyboardVisible && (md3KeyboardPanel == null || md3KeyboardPanel.getVisibility() != View.VISIBLE)) {
+      return;
+    }
+    md3KeyboardVisible = false;
+    if (md3KeyboardView != null) {
+      md3KeyboardView.cancelAllActiveTouches();
+    }
+    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+
+    Runnable finishHide =
+        () -> {
+          if (md3KeyboardPanel != null) {
+            md3KeyboardPanel.setVisibility(View.GONE);
+            md3KeyboardPanel.setTranslationY(0f);
+            md3KeyboardPanel.setAlpha(1f);
+          }
+          _updateTouchpadOverlayVisibility();
+          _applyStatusBarVisibility();
+          _refreshGestureExclusion();
+          if (currentMode == MODE_AIR_MOUSE && !lockController.isLocked() && !modalOpen) {
+            airMouseController.start();
+          }
+        };
+
+    if (animate && md3KeyboardPanel != null) {
+      float endOffset =
+          md3KeyboardPanel.getHeight() > 0
+              ? md3KeyboardPanel.getHeight()
+              : getResources().getDisplayMetrics().heightPixels;
+      md3KeyboardPanel.animate().cancel();
+      md3KeyboardPanel
+          .animate()
+          .translationY(endOffset)
+          .alpha(0.7f)
+          .setDuration(180L)
+          .setInterpolator(new android.view.animation.AccelerateInterpolator(1.8f))
+          .withEndAction(finishHide)
+          .start();
+    } else {
+      finishHide.run();
     }
   }
 
@@ -2660,8 +3018,23 @@ public class TouchpadActivity extends AppCompatActivity {
   }
 
   @Override
+  public void onWindowFocusChanged(boolean hasFocus) {
+    super.onWindowFocusChanged(hasFocus);
+    if (hasFocus && !modalOpen) {
+      _applyStatusBarVisibility();
+      _refreshGestureExclusion();
+    }
+  }
+
+  @Override
   protected void onPause() {
     super.onPause();
+    mainHandler.removeCallbacks(rehideSystemBarsRunnable);
+    SystemGestureGuard.restoreSystemBackEdges(this);
+    SystemGestureGuard.setSystemNavBarLocked(false);
+    if (md3KeyboardView != null) {
+      md3KeyboardView.cancelAllActiveTouches();
+    }
     if (!isTrueScreenOffRemote) {
       _stopDirectMirrorAsync();
       airMouseController.stop();
@@ -2673,6 +3046,10 @@ public class TouchpadActivity extends AppCompatActivity {
   @Override
   protected void onResume() {
     super.onResume();
+    _applyStatusBarVisibility();
+    _refreshGestureExclusion();
+    SystemGestureGuard.suppressSystemBackEdges(this);
+    SystemGestureGuard.setSystemNavBarLocked(true);
     _refreshEngineConfig();
     _refreshAirMouseConfig();
     _updateTouchpadOverlayVisibility();
@@ -2681,8 +3058,11 @@ public class TouchpadActivity extends AppCompatActivity {
     } else {
       _updateDirectMirrorVisibility();
     }
-    if (currentMode == MODE_AIR_MOUSE && !lockController.isLocked() && !modalOpen) {
+    if (currentMode == MODE_AIR_MOUSE && !lockController.isLocked() && !modalOpen && !md3KeyboardVisible) {
       airMouseController.start();
+    }
+    if (md3KeyboardVisible && externalKeyboardController != null) {
+      externalKeyboardController.focusExternalDisplay();
     }
   }
 
@@ -2694,12 +3074,24 @@ public class TouchpadActivity extends AppCompatActivity {
     outState.putInt("pad_mode", currentMode);
     outState.putBoolean("user_manual_rotation", userManualRotation);
     outState.putBoolean("pure_fullscreen_trackpad", isPureFullscreenTrackpad);
+    outState.putBoolean("md3_keyboard_visible", md3KeyboardVisible);
   }
 
   @Override
   protected void onDestroy() {
     super.onDestroy();
+    SystemGestureGuard.restoreSystemBackEdges(this);
+    SystemGestureGuard.setSystemNavBarLocked(false);
+    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
     mainHandler.removeCallbacksAndMessages(null);
+    if (externalKeyboardController != null) {
+      externalKeyboardController.destroy();
+    }
+    keyboardExecutor.shutdownNow();
+    if (externalMouseController != null) {
+      externalMouseController.destroy();
+    }
+    mouseHidExecutor.shutdown();
     directMirror.stop();
     mirrorExecutor.shutdownNow();
     _exitTrueScreenOffRemote();

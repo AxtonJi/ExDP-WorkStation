@@ -434,17 +434,11 @@ public final class GlassGestureRecognizer {
           out.onNavigate(NavTarget.BACK);
         }
       } else if (my < 0f) {
-        // 2. Three-finger swipe up from bottom zone -> Open phone virtual keyboard
-        if (trioFromBottom) {
-          swipe = Swipe.UP;
-          swipeDone = true;
-          out.onNavigate(NavTarget.KEYBOARD);
-          return;
-        }
+        // 2. Three-finger swipe up anywhere on touchpad -> Open MD3 External Hardware Keyboard
         swipe = Swipe.UP;
-        swipeMovedAt = now;
-        swipeRefX = mx;
-        swipeRefY = my;
+        swipeDone = true;
+        out.onNavigate(NavTarget.KEYBOARD);
+        return;
       } else {
         swipe = Swipe.DOWN;
         swipeDone = true;
