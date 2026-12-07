@@ -12,6 +12,20 @@
 
 ---
 
+## 桌面模式实拍预览
+
+> 以下画面均通过 **ExDP WorkStation** 驱动小米 14 外接 4K 显示器桌面模式并由内置「截外接屏」直接捕获。搭配同作者开源的 **[ExTerm WorkStation](https://github.com/AxtonJi/ExTerm-WorkStation)**（Win11 风格多窗口终端 / 原生 Ubuntu 24.04 / Claude Code / 内置 CC Switch），一根 USB-C 线即可把 Android 手机变成完整的 Linux + AI 桌面电脑！
+
+### 4K 外接屏多窗口工作站：双开终端运行 Claude Code 与 Chrome 同屏协作
+
+![ExDP WorkStation 4K 桌面模式多窗口实拍](./docs/screenshots/desktop-multiwindow.png)
+
+### 4K 外接屏多任务生产力：多环境终端 + AI 线路管理 + 浏览器同屏联动
+
+![ExDP WorkStation 4K 桌面模式多环境实拍](./docs/screenshots/desktop-ccswitch.png)
+
+---
+
 ## 核心特性
 
 ### 1. 多屏工作站管理
